@@ -1,0 +1,43 @@
+name: Export JPEG images
+on:
+  push:
+    branches: [market-assets-v1]
+    paths: ['.github/workflows/jpeg.yml']
+permissions:
+  contents: write
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          set -eu
+          npm install --no-audit --no-fund sharp@0.34.4
+          mkdir -p jpg
+          node <<'JS'
+          const sharp=require('sharp'),fs=require('fs');
+          (async()=>{
+            const sources=fs.readdirSync('market').filter(x=>x.endsWith('.webp'));
+            if(sources.length!==10)throw Error('Missing images');
+            for(const src of sources){
+              const name=src.startsWith('Gallery')?'gallery-'+src.split('-')[1]:src.includes('Main')?'main':'thumb';
+              const [w,h]=name==='main'?[2100,1040]:name==='thumb'?[320,320]:[1800,1320];
+              const path='jpg/'+name+'.jpg';
+              for(const quality of [96,93,89,85,80]){
+                await sharp('market/'+src).flatten({background:'white'}).toColourspace('srgb').jpeg({quality,chromaSubsampling:'4:4:4',progressive:false}).toFile(path);
+                if(fs.statSync(path).size<960000)break;
+              }
+              const m=await sharp(path).metadata(),size=fs.statSync(path).size;
+              if(m.format!=='jpeg'||m.width!==w||m.height!==h||size>=960000)throw Error(path);
+              console.log(path,w,h,size);
+            }
+          })().catch(e=>{console.error(e);process.exit(1)})
+          JS
+          for f in jpg/*.jpg; do file --mime-type "$f"; test "$(file -b --mime-type "$f")" = image/jpeg; done
+          zip -j Karnama-JPG.zip jpg/*.jpg
+          unzip -t Karnama-JPG.zip
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add jpg Karnama-JPG.zip
+          git commit -m 'Add verified JPEG images for marketplace upload'
+          git push origin HEAD:refs/heads/market-assets-v1
