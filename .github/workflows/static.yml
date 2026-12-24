@@ -1,0 +1,49 @@
+name: Deploy Karnama demo
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - name: Extract demo archive
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          import shutil, stat
+          archive = Path('Karnama-Pages (1).zip')
+          base = Path('_extracted').resolve()
+          with ZipFile(archive) as z:
+              for item in z.infolist():
+                  target = (base / item.filename).resolve()
+                  if not target.is_relative_to(base) or stat.S_ISLNK(item.external_attr >> 16):
+                      raise ValueError('Unsafe archive entry')
+              z.extractall(base)
+          candidates = sorted(base.rglob('index.html'), key=lambda p: (len(p.relative_to(base).parts), str(p)))
+          if not candidates:
+              raise FileNotFoundError('index.html not found in demo archive')
+          root = candidates[0].parent
+          print('Publishing:', root)
+          shutil.copytree(root, '_site', ignore=shutil.ignore_patterns('.git', '__MACOSX', '*.zip'))
+          PY
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - name: Deploy demo
+        id: deployment
+        uses: actions/deploy-pages@v4
