@@ -1,4 +1,4 @@
-name: Deploy Karnama demo
+name: Deploy VitrinSanj demo
 on:
   push:
     branches: [main]
@@ -26,7 +26,7 @@ jobs:
           from pathlib import Path
           from zipfile import ZipFile
           import shutil, stat
-          archive = Path('Karnama-Pages (1).zip')
+          archive = Path('VitrinSanj-Pages-3.0.0.zip')
           base = Path('_extracted').resolve()
           with ZipFile(archive) as z:
               for item in z.infolist():
